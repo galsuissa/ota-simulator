@@ -4,7 +4,7 @@ A simulation of an Over-The-Air (OTA) firmware update system.
 A central server written in Python distributes new firmware versions over TCP
 to multiple simulated devices written in C++, running on Linux.
 
-> 🚧 Work in progress — built step by step as a learning project.
+> Work in progress — built step by step as a learning project.
 
 ## Architecture
 
