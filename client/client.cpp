@@ -1,10 +1,37 @@
 #include <iostream>
 #include <cstdio>
+#include <cstdint>
 #include <sys/socket.h>
 #include <netinet/in.h>
 #include <arpa/inet.h>
 #include <unistd.h>
-#include <string>
+
+
+// Send exactly len bytes
+bool send_all(int sock, const uint8_t* data, size_t len) {
+    size_t total = 0;
+    while (total < len) {
+        ssize_t sent = send(sock, data + total, len - total, 0);
+        if (sent <= 0) {
+            return false;
+        }
+        total += sent;
+    }
+    return true;
+}
+
+// Receive exactly len bytes
+bool recv_exact(int sock, uint8_t* buffer, size_t len) {
+    size_t total = 0; // Total bytes received
+    while (total < len) {
+        ssize_t received = recv(sock, buffer + total, len - total, 0); // Receive data from the socket
+        if (received <= 0) {
+            return false;
+        }
+        total += received;
+    }
+    return true;
+}
 
 int main() {
     // 1. Create a TCP socket
@@ -15,10 +42,10 @@ int main() {
     }
 
     // 2. Set the server address
-    sockaddr_in server_addr{}; 
-    server_addr.sin_family = AF_INET; // IPv4
-    server_addr.sin_port = htons(5000); // Port number
-    inet_pton(AF_INET, "127.0.0.1", &server_addr.sin_addr); // Convert IP address from text to binary form
+    sockaddr_in server_addr{};
+    server_addr.sin_family = AF_INET;
+    server_addr.sin_port = htons(5000);
+    inet_pton(AF_INET, "127.0.0.1", &server_addr.sin_addr);
 
     // 3. Connect to the server
     if (connect(sock, (sockaddr*)&server_addr, sizeof(server_addr)) == -1) {
@@ -26,37 +53,32 @@ int main() {
         close(sock);
         return 1;
     }
-
     std::cout << "Connected to server" << std::endl;
 
-    // 4. Send a message to the server
-    std::string message = "hello\n"; 
-    ssize_t bytes_sent = send(sock, message.data(), message.size(), 0); // Send the message
-    if (bytes_sent == -1) {
-        perror("send");
+    // 4. Send GET_VERSION (type 0x01, length 0)
+    uint8_t request[5] = {0x01, 0x00, 0x00, 0x00, 0x00};
+    if (!send_all(sock, request, sizeof(request))) {
+        std::cerr << "Failed to send request" << std::endl;
         close(sock);
         return 1;
     }
-    std::cout << "Sent " << bytes_sent << " bytes" << std::endl;
 
-    // 5. Receive the response from the server
-    char buffer[1024]; // Buffer to hold the response
-    ssize_t bytes_received = recv(sock, buffer, sizeof(buffer), 0); // Receive the response
-    if (bytes_received == -1) {
-        perror("recv");
+    // 5. Receive the reply (VERSION_INFO is 7 bytes)
+    uint8_t reply[7];
+    if (!recv_exact(sock, reply, sizeof(reply))) {
+        std::cerr << "Failed to receive reply" << std::endl;
         close(sock);
         return 1;
     }
-    if (bytes_received == 0) {
-        std::cout << "Server closed the connection" << std::endl;
-        close(sock);
-        return 0;
+
+    // 6. Print the reply bytes in hex
+    printf("Received:");
+    for (uint8_t b : reply) {
+        printf(" %02x", b);
     }
+    printf("\n");
 
-    std::string response(buffer, bytes_received);
-    std::cout << "Received " << bytes_received << " bytes: " << response;
-
-    // 4. Close the socket
+    // 7. Close the socket
     close(sock);
     return 0;
 }
